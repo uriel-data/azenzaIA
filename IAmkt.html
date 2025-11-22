@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnóstico IA de Redes Sociales</title>
+    <!-- Cargar Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Cargar biblioteca de iconos (para el spinner y UI) -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Estilo para la zona de drag-and-drop */
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        .drop-zone.drag-over {
+            border-color: #3b82f6;
+            background-color: #bfdbfe;
+        }
+        /* Estilo para el score */
+        .score-circle {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.25rem;
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-4xl">
+        
+        <!-- Encabezado -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-blue-700">Diagnóstico IA de Redes Sociales</h1>
+            <p class="text-lg text-gray-600 mt-2">Sube una captura de pantalla de tu perfil (Instagram o Facebook) para un análisis experto.</p>
+        </header>
+
+        <!-- Zona de Carga de Archivos -->
+        <div id="upload-container" class="bg-white p-6 md:p-8 rounded-lg shadow-lg">
+            <div id="drop-zone" class="drop-zone w-full p-10 rounded-lg text-center cursor-pointer hover:bg-gray-50">
+                <input type="file" id="file-input" class="hidden" accept="image/png, image/jpeg, image/webp">
+                <i class="fas fa-cloud-upload-alt text-4xl text-blue-500 mb-4"></i>
+                <p class="text-lg font-semibold">Arrastra y suelta tu captura de pantalla aquí</p>
+                <p class="text-gray-500">o haz clic para seleccionar un archivo</p>
+                <p class="text-sm text-gray-400 mt-2">.png, .jpg, o .webp</p>
+            </div>
+            <div id="preview-container" class="mt-6 text-center hidden">
+                <img id="image-preview" src="#" alt="Vista previa de la captura" class="max-h-64 mx-auto rounded-lg shadow-md">
+                <button id="analyze-button" class_name="w-full" class="mt-4 w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 transition duration-300 transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed">
+                    <i class="fas fa-magic-wand-sparkles mr-2"></i>
+                    Analizar Perfil
+                </button>
+            </div>
+        </div>
+
+        <!-- Estado: Cargando -->
+        <div id="loading-container" class="text-center py-12 hidden">
+            <i class="fas fa-spinner fa-spin text-5xl text-blue-600"></i>
+            <p class="text-2xl font-semibold mt-4">Analizando tu perfil...</p>
+            <p class="text-gray-600">Esto puede tardar unos segundos. La IA está revisando cada detalle.</p>
+        </div>
+
+        <!-- Estado: Error -->
+        <div id="error-container" class="bg-red-100 border-l-4 border-red-500 text-red-700 p-6 rounded-lg shadow-md hidden my-8">
+            <h3 class="font-bold text-lg mb-2"><i class="fas fa-exclamation-triangle mr-2"></i>¡Oops! Hubo un problema</h3>
+            <p id="error-message"></p>
+        </div>
+
+        <!-- Resultados del Diagnóstico -->
+        <div id="results-container" class="hidden my-10">
+            <h2 class="text-3xl font-bold text-center mb-8">Tu Diagnóstico de Marketing</h2>
+            
+            <div class="bg-white p-6 md:p-8 rounded-lg shadow-lg mb-6">
+                <h3 class="text-2xl font-semibold mb-4">Resumen General</h3>
+                <p id="overall-summary" class="text-lg text-gray-700"></p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Tarjeta de Análisis: Perfil/Bio -->
+                <div id="profile-card" class="bg-white p-6 rounded-lg shadow-lg"></div>
+
+                <!-- Tarjeta de Análisis: Identidad Visual -->
+                <div id="visuals-card" class="bg-white p-6 rounded-lg shadow-lg"></div>
+
+                <!-- Tarjeta de Análisis: Estrategia de Contenido -->
+                <div id="content-card" class="bg-white p-6 rounded-lg shadow-lg"></div>
+            </div>
+        </div>
+
+            <!-- ===== NUEVO BOTÓN DE RESET ===== -->
+            <div class="text-center mt-8">
+                <button id="reset-button" class="bg-gray-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-gray-700 transition duration-300 transform hover:scale-105">
+                    <i class="fas fa-redo-alt mr-2"></i>
+                    Analizar otro perfil
+                </button>
+            </div>
+            <!-- ===== FIN DEL NUEVO BOTÓN ===== -->
+    </div>
+
+    <script type_name="module">
+        // ----- MODELO DE IA Y LÓGICA DE BACKEND -----
+        
+        // Clave de API (déjala vacía, se gestionará en el entorno)
+        const API_KEY = "AIzaSyA8WSo8oHROM-lI9SxdhC0KK3uwc0mDftg";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+
+        // El "Prompt del Experto" en SMM. Esto guía a la IA.
+        const SYSTEM_PROMPT = `Eres 'Perfilecto AI', un analista experto en marketing de redes sociales y estratega de marca. Tu trabajo es diagnosticar perfiles de negocios en Instagram y Facebook a partir de una captura de pantalla.
+
+Tu análisis debe ser profesional, constructivo y, sobre todo, accionable. Identifica los puntos débiles no para criticar, sino para ofrecer una solución clara.
+
+Evalúa la captura de pantalla en tres categorías principales:
+1.  **Optimización de Perfil/Biografía**:
+    * ¿El nombre de usuario es claro?
+    * ¿La foto de perfil es profesional y reconocible?
+    * ¿La biografía explica claramente la propuesta de valor (qué hacen, para quién, por qué)?
+    * ¿Hay un Llamado a la Acción (CTA) claro? (Ej. "Visita nuestra web", "Agenda una cita").
+    * ¿El enlace en la biografía es efectivo y relevante?
+2.  **Identidad Visual y Branding**:
+    * ¿Hay una paleta de colores consistente?
+    * ¿Las imágenes/gráficos son de alta calidad?
+    * ¿El feed (si es visible) se ve coherente y profesional?
+    * ¿Las tipografías son legibles y consistentes con la marca?
+3.  **Estrategia de Contenido (basado en lo visible)**:
+    * ¿El contenido parece variado (ej. educativo, promocional, detrás de cámaras)?
+    * ¿Los textos (captions) visibles son atractivos y están bien escritos?
+    * ¿Parece haber un buen balance entre vender y aportar valor?
+    * ¿Se usan hashtags de manera estratégica (si son visibles)?
+
+Devuelve tu análisis SOLAMENTE en el formato JSON especificado.`;
+
+        // El Esquema JSON que la IA DEBE seguir. Esto estructura la respuesta.
+        const JSON_SCHEMA = {
+            "type": "OBJECT",
+            "properties": {
+                "profileAnalysis": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "score": { "type": "NUMBER", "description": "Puntuación de 1 a 10 para la optimización del perfil/bio." },
+                        "positives": { "type": "STRING", "description": "1-2 frases sobre lo que está bien hecho en el perfil/bio." },
+                        "negatives": { "type": "STRING", "description": "1-2 frases sobre las debilidades u oportunidades perdidas." },
+                        "recommendation": { "type": "STRING", "description": "La recomendación #1 más importante y accionable para mejorar el perfil/bio." }
+                    }
+                },
+                "visualIdentity": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "score": { "type": "NUMBER", "description": "Puntuación de 1 a 10 para la identidad visual." },
+                        "positives": { "type": "STRING", "description": "1-2 frases sobre lo que está bien hecho en los visuales." },
+                        "negatives": { "type": "STRING", "description": "1-2 frases sobre las debilidades visuales." },
+                        "recommendation": { "type": "STRING", "description": "La recomendación #1 más importante y accionable para mejorar los visuales." }
+                    }
+                },
+                "contentStrategy": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "score": { "type": "NUMBER", "description": "Puntuación de 1 a 10 para la estrategia de contenido (basado en lo visible)." },
+                        "positives": { "type": "STRING", "description": "1-2 frases sobre los aciertos en el contenido." },
+                        "negatives": { "type": "STRING", "description": "1-2 frases sobre las debilidades en el contenido." },
+                        "recommendation": { "type": "STRING", "description": "La recomendación #1 más importante y accionable para mejorar el contenido." }
+                    }
+                },
+                "overallSummary": {
+                    "type": "STRING",
+                    "description": "Un resumen general de 2-3 frases del diagnóstico, destacando el mayor punto de mejora."
+                }
+            }
+        };
+
+
+        /**
+         * Llama a la API de Gemini con reintentos (exponential backoff)
+         */
+        async function callGeminiAPI(base64Image, maxRetries = 3, baseDelay = 1000) {
+            const payload = {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            { "text": "Analiza esta captura de pantalla de un perfil de red social." },
+                            { "inlineData": { "mimeType": "image/jpeg", "data": base64Image } }
+                        ]
+                    }
+                ],
+                "systemInstruction": {
+                    "parts": [{ "text": SYSTEM_PROMPT }]
+                },
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseSchema": JSON_SCHEMA
+                }
+            };
+
+            let attempt = 0;
+            while (attempt < maxRetries) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorBody = await response.json();
+                        throw new Error(`Error de API: ${response.status} ${response.statusText}. Detalles: ${JSON.stringify(errorBody.error)}`);
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        
+                        const jsonText = result.candidates[0].content.parts[0].text;
+                        return JSON.parse(jsonText); // Devuelve el objeto JSON parseado
+                    } else {
+                        // Esto puede pasar si la IA fue bloqueada por seguridad de contenido
+                        throw new Error("La respuesta de la IA no contenía el análisis. Es posible que el contenido haya sido bloqueado o la respuesta esté vacía.");
+                    }
+
+                } catch (error) {
+                    console.error(`Intento ${attempt + 1} fallido:`, error);
+                    if (attempt === maxRetries - 1) {
+                        throw error; // Lanza el error final después de todos los reintentos
+                    }
+                    const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+                attempt++;
+            }
+        }
+
+        // ----- LÓGICA DEL FRONTEND -----
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const previewContainer = document.getElementById('preview-container');
+        const imagePreview = document.getElementById('image-preview');
+        const analyzeButton = document.getElementById('analyze-button');
+        const uploadContainer = document.getElementById('upload-container');
+        const loadingContainer = document.getElementById('loading-container');
+        const errorContainer = document.getElementById('error-container');
+        const errorMessage = document.getElementById('error-message');
+        const resultsContainer = document.getElementById('results-container');
+        
+        // ===== NUEVA REFERENCIA AL BOTÓN =====
+        const resetButton = document.getElementById('reset-button');
+
+        let fileBase64 = null;
+
+        // Eventos para la zona de "drag and drop"
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // Evento para el input de archivo
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        // Evento para el botón de analizar
+        analyzeButton.addEventListener('click', async () => {
+            if (!fileBase64) {
+                showError("No se ha seleccionado ningún archivo.");
+                return;
+            }
+
+            // Ocultar UI de carga y mostrar spinner
+            uploadContainer.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+            loadingContainer.classList.remove('hidden');
+            analyzeButton.disabled = true;
+
+            try {
+                // Llamar a la API
+                const analysisResult = await callGeminiAPI(fileBase64);
+                
+                // Renderizar resultados
+                renderResults(analysisResult);
+                
+                // Mostrar resultados y ocultar spinner
+                loadingContainer.classList.add('hidden');
+                resultsContainer.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Error en el análisis:", error);
+                showError(`Error en el análisis: ${error.message}. Por favor, inténtalo de nuevo.`);
+                loadingContainer.classList.add('hidden');
+                uploadContainer.classList.remove('hidden'); // Permitir reintentar
+            } finally {
+                analyzeButton.disabled = false;
+            }
+        });
+       
+        // ===== NUEVO EVENTO Y FUNCIÓN DE RESET =====
+
+        /**
+         * Resetea la aplicación al estado inicial
+         */
+        function resetApp() {
+            // Ocultar resultados y errores
+            resultsContainer.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+
+            // Mostrar el contenedor de carga
+            uploadContainer.classList.remove('hidden');
+
+            // Limpiar la vista previa y los datos
+            imagePreview.src = '#';
+            previewContainer.classList.add('hidden');
+            fileBase64 = null;
+            
+            // Resetear el input de archivo para permitir cargar el mismo archivo
+            fileInput.value = null; 
+        }
+
+        // Añadir el listener al nuevo botón
+        resetButton.addEventListener('click', resetApp);
+
+
+        /**
+         * Maneja el archivo seleccionado
+         */
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showError("Por favor, selecciona un archivo de imagen válido (.png, .jpg, .webp).");
+                return;
+            }
+
+            // Convertir a Base64
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    // Redimensionar para no enviar imágenes gigantes a la API
+                    const resizedBase64 = resizeImage(img, 1024);
+                    fileBase64 = resizedBase64.split(',')[1]; // Quitar el prefijo 'data:image/jpeg;base64,'
+                    
+                    imagePreview.src = resizedBase64;
+                    previewContainer.classList.remove('hidden');
+                    analyzeButton.disabled = false;
+                    errorContainer.classList.add('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.onerror = () => {
+                showError("No se pudo leer el archivo de imagen.");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        /**
+         * Redimensiona una imagen y la devuelve como base64 jpeg
+         */
+        function resizeImage(img, maxWidth) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            let width = img.width;
+            let height = img.height;
+
+            if (width > maxWidth) {
+                height = (maxWidth / width) * height;
+                width = maxWidth;
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            ctx.drawImage(img, 0, 0, width, height);
+
+            return canvas.toDataURL('image/jpeg', 0.9); // Comprimir ligeramente
+        }
+
+        /**
+         * Muestra un mensaje de error
+         */
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorContainer.classList.remove('hidden');
+        }
+
+        /**
+         * Renderiza los resultados del análisis en el DOM
+         */
+        function renderResults(data) {
+            document.getElementById('overall-summary').textContent = data.overallSummary;
+
+            const profileCard = document.getElementById('profile-card');
+            const visualsCard = document.getElementById('visuals-card');
+            const contentCard = document.getElementById('content-card');
+
+            profileCard.innerHTML = createAnalysisCard(
+                'Perfil y Biografía',
+                data.profileAnalysis
+            );
+            visualsCard.innerHTML = createAnalysisCard(
+                'Identidad Visual',
+                data.visualIdentity
+            );
+            contentCard.innerHTML = createAnalysisCard(
+                'Estrategia de Contenido',
+                data.contentStrategy
+            );
+        }
+
+        /**
+         * Crea el HTML para una tarjeta de análisis
+         */
+        function createAnalysisCard(title, analysis) {
+            const scoreColor = analysis.score >= 8 ? 'bg-green-600' : analysis.score >= 5 ? 'bg-yellow-500' : 'bg-red-600';
+
+            return `
+                <div class="flex items-center justify-between mb-4">
+                    <h4 class="text-xl font-semibold">${title}</h4>
+                    <div class="score-circle ${scoreColor}">
+                        ${analysis.score}/10
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <h5 class="font-semibold text-green-700"><i class="fas fa-check-circle mr-2"></i>Puntos Fuertes</h5>
+                        <p class="text-gray-600">${analysis.positives}</p>
+                    </div>
+                    <div>
+                        <h5 class="font-semibold text-red-700"><i class="fas fa-exclamation-triangle mr-2"></i>Puntos Débiles</h5>
+                        <p class="text-gray-600">${analysis.negatives}</p>
+                    </div>
+                    <div class="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                        <h5 class="font-semibold text-blue-800"><i class="fas fa-lightbulb mr-2"></i>Recomendación Clave</h5>
+                        <p class="text-blue-700 font-medium">${analysis.recommendation}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+    </script>
+</body>
+</html>
